@@ -20,8 +20,6 @@ class RuntimeConfig:
     poll_interval_seconds: int
     decide: DecideConfig
     stack: str
-    aws_role_arn: str
-    pulumi_audience: str
 
 
 def from_env() -> RuntimeConfig:
@@ -38,6 +36,4 @@ def from_env() -> RuntimeConfig:
         poll_interval_seconds=int(os.environ["POLL_INTERVAL_SECONDS"]),
         decide=decide_cfg,
         stack=os.environ["PULUMI_STACK"],
-        aws_role_arn=os.environ["AWS_ROLE_ARN"],
-        pulumi_audience=os.environ.get("PULUMI_AUDIENCE", "pulumi-cloud"),
     )
