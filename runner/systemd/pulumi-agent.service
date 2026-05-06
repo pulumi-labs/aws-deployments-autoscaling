@@ -1,0 +1,16 @@
+[Unit]
+Description=Pulumi Deployment Agent (CMWR)
+After=network-online.target pulumi-token-refresh.service
+Wants=network-online.target
+Requires=pulumi-token-refresh.service
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/pulumi/agent.config
+EnvironmentFile=/etc/pulumi/agent.env
+ExecStart=/usr/local/bin/pulumi-deployment-agent --pool ${PULUMI_AGENT_POOL_ID} --org ${PULUMI_ORG}
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,10 @@
+[Unit]
+Description=Run pulumi-token-refresh every 25 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=25min
+Unit=pulumi-token-refresh.service
+
+[Install]
+WantedBy=timers.target
