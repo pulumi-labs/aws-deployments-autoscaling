@@ -80,7 +80,9 @@ write_files:
         "chmod 0700 /etc/pulumi",
         "dnf install -y docker",
         "systemctl enable --now docker",
-        f"curl -fsSL https://raw.githubusercontent.com/pulumi/customer-managed-workflow-agent/main/install.sh | sh -s -- {version_arg}".strip(),
+        # Force HOME so the installer extracts to /root/.pulumi/bin/... (cloud-init
+        # runcmd has HOME unset by default, which would make the installer use /).
+        f"HOME=/root sh -c 'curl -fsSL https://raw.githubusercontent.com/pulumi/customer-managed-workflow-agent/main/install.sh | sh -s -- {version_arg}'".strip(),
         "ln -sf /root/.pulumi/bin/customer-managed-workflow-agent/customer-managed-workflow-agent /usr/local/bin/customer-managed-workflow-agent",
     ]
     if auth_mode == "oidc":

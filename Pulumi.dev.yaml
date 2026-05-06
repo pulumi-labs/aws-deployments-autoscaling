@@ -1,3 +1,4 @@
 config:
   aws:region: eu-central-1
   aws-deployments-autoscaling:pollIntervalSeconds: "60"
+  aws-deployments-autoscaling:runnerAuthMode: pat
