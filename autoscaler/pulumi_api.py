@@ -76,12 +76,13 @@ def get_metadata(org: str, token: str) -> DeploymentsMetadata:
     )
     resp.raise_for_status()
     body = resp.json()
+    counts = body["deploymentCounts"]
     return DeploymentsMetadata(
-        not_started=body["notStarted"],
-        accepted=body["accepted"],
-        running=body["running"],
-        failed=body["failed"],
-        succeeded=body["succeeded"],
-        skipped=body["skipped"],
-        total=body["total"],
+        not_started=int(counts["notStarted"]),
+        accepted=int(counts["accepted"]),
+        running=int(counts["running"]),
+        failed=int(counts["failed"]),
+        succeeded=int(counts["succeeded"]),
+        skipped=int(counts["skipped"]),
+        total=int(counts["total"]),
     )
