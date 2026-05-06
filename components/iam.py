@@ -78,6 +78,14 @@ def build(*, log_group_arn: pulumi.Output[str]) -> Roles:
                     "Action": ["sts:GetWebIdentityToken"],
                     "Resource": "*",
                 },
+                {
+                    "Effect": "Allow",
+                    "Action": [
+                        "lambda:CheckpointDurableExecution",
+                        "lambda:GetDurableExecutionState",
+                    ],
+                    "Resource": "*",
+                },
             ],
         }),
     )

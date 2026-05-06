@@ -34,7 +34,34 @@ All config keys are optional with sane defaults. Override via `pulumi config set
 
 ## Prerequisites
 
-- AWS account with outbound OIDC federation enabled (see [AWS docs](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_outbound.html)). If the autoscaler hits `OutboundWebIdentityFederationDisabled`, enable the feature in the AWS console first.
+### 1. Enable AWS outbound web identity federation (account-wide)
+
+This stack uses AWS STS `GetWebIdentityToken` to mint OIDC JWTs that Pulumi Cloud verifies. The feature is off by default and must be enabled once per account:
+
+```bash
+aws iam enable-outbound-web-identity-federation
+```
+
+The response includes the account-specific OIDC issuer URL (e.g. `https://<uuid>.tokens.sts.global.api.aws`). The Pulumi program reads this URL automatically via `iam:GetOutboundWebIdentityFederationInfo` at preview time, so no Pulumi config is required.
+
+If you ever need to inspect or change it:
+
+```bash
+aws iam get-outbound-web-identity-federation-info
+```
+
+`pulumi-aws` does not yet expose a resource for this account-level feature (too new), so this remains a manual one-time step. References:
+
+- [AWS outbound identity federation overview](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_outbound.html)
+- [Getting started](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_outbound_getting_started.html)
+- [`GetOutboundWebIdentityFederationInfo` API](https://docs.aws.amazon.com/IAM/latest/APIReference/API_GetOutboundWebIdentityFederationInfo.html)
+
+### 2. Region with Lambda durable functions support
+
+The autoscaler is a Lambda durable function. The feature is currently available only in [limited regions](https://builder.aws.com/build/capabilities), including `us-east-2`. Setting `aws:region` to an unsupported region will fail at `pulumi up` with a clear error from the AWS API.
+
+### 3. Pulumi Cloud + tooling
+
 - Pulumi Cloud organization with permission to register OIDC issuers and create agent pools.
 - `pulumi`, `uv`, and AWS credentials configured locally.
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+import boto3
 import pulumi
 import pulumi_pulumiservice as ps
 
@@ -19,7 +20,21 @@ class PulumiCloud:
     pat_secret: pulumi.Output[str] | None  # AgentPool.token_value when pat mode requested
 
 
-_AWS_STS_OIDC_ISSUER_URL = "https://oidc.amazonaws.com"
+def _aws_outbound_oidc_issuer_url() -> str:
+    """Fetch the account-specific outbound OIDC issuer URL.
+
+    The URL is generated when outbound federation is enabled. We do not
+    auto-enable here — that is an account-level setting requiring explicit
+    operator intent. If disabled, fail with a clear remediation hint.
+    pulumi-aws does not expose this resource yet (feature is brand new).
+    """
+    info = boto3.client("iam").get_outbound_web_identity_federation_info()
+    if not info.get("JwtVendingEnabled"):
+        raise RuntimeError(
+            "AWS outbound web identity federation is disabled. Enable it first: "
+            "`aws iam enable-outbound-web-identity-federation`"
+        )
+    return info["IssuerIdentifier"]
 
 
 def build(
@@ -34,7 +49,7 @@ def build(
         f"{org}-aws-sts",
         organization=org,
         name="aws-sts",
-        url=_AWS_STS_OIDC_ISSUER_URL,
+        url=_aws_outbound_oidc_issuer_url(),
         policies=[
             ps.AuthPolicyDefinitionArgs(
                 decision=ps.AuthPolicyDecision.ALLOW,

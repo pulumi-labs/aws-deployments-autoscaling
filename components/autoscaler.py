@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pulumi
 import pulumi_aws as aws
+import pulumi_command as command
 
 from components.config import StackConfig
 
@@ -65,12 +66,16 @@ def build(
 
     fn = aws.lambda_.Function(
         "autoscaler",
-        runtime="python3.12",
+        runtime="python3.13",
         handler="autoscaler.handler.lambda_handler",
         role=role.arn,
         code=code,
         timeout=900,
         memory_size=512,
+        durable_config=aws.lambda_.FunctionDurableConfigArgs(
+            execution_timeout=31536000,  # 365 days; max is 366
+            retention_period=cfg.log_retention_days,
+        ),
         environment=aws.lambda_.FunctionEnvironmentArgs(variables={
             "PULUMI_ORG": cfg.pulumi_org,
             "AGENT_POOL_NAME": cfg.agent_pool_name,
@@ -85,10 +90,13 @@ def build(
         opts=pulumi.ResourceOptions(depends_on=[log_group]),
     )
 
-    aws.lambda_.Invocation(
+    command.local.Command(
         "autoscaler-first-start",
-        function_name=fn.name,
-        input='{}',
+        create=fn.name.apply(lambda n: (
+            f"aws lambda invoke --function-name {n} --qualifier '$LATEST' "
+            f"--invocation-type Event --payload '{{}}' /tmp/autoscaler-first-start.out"
+        )),
+        triggers=[fn.last_modified],
         opts=pulumi.ResourceOptions(depends_on=[fn]),
     )
 
