@@ -48,7 +48,8 @@ write_files:
     permissions: "0644"
     content: |
       PULUMI_ORG={pulumi_org}
-      PULUMI_AGENT_POOL_ID={agent_pool_id}
+      PULUMI_AGENT_ORGANIZATION_NAME={pulumi_org}
+      PULUMI_AGENT_RUNNER_POOL_ID={agent_pool_id}
       PULUMI_AUTH_MODE={auth_mode}
       PULUMI_PAT_SSM_PARAMETER={pat_ssm_parameter}
   - path: /usr/local/bin/refresh-token.py
@@ -73,11 +74,14 @@ write_files:
 {_indent(agent_service, 6)}
 """
 
+    version_arg = "" if runner_agent_version == "latest" else f"--version {runner_agent_version}"
     runcmd_lines = [
         "mkdir -p /etc/pulumi /var/lib/pulumi",
         "chmod 0700 /etc/pulumi",
-        f"curl -fsSL https://get.pulumi.com/install.sh | sh -s -- --version '{runner_agent_version}'",
-        "ln -sf /root/.pulumi/bin/pulumi /usr/local/bin/pulumi",
+        "dnf install -y docker",
+        "systemctl enable --now docker",
+        f"curl -fsSL https://raw.githubusercontent.com/pulumi/customer-managed-workflow-agent/main/install.sh | sh -s -- {version_arg}".strip(),
+        "ln -sf /root/.pulumi/bin/customer-managed-workflow-agent/customer-managed-workflow-agent /usr/local/bin/customer-managed-workflow-agent",
     ]
     if auth_mode == "oidc":
         runcmd_lines.append("/usr/local/bin/refresh-token.py")
@@ -89,13 +93,12 @@ write_files:
     runcmd_lines.append("systemctl enable --now pulumi-agent.service")
     runcmd = "runcmd:\n" + "\n".join(f"  - {line}" for line in runcmd_lines)
 
+    # AL2023 ships curl-minimal, python3, and amazon-ssm-agent. Do not install
+    # `curl` (conflicts with curl-minimal). awscli v2 ships in AL2023 already.
     return f"""#cloud-config
 package_update: true
 packages:
-  - curl
   - jq
-  - python3
-  - awscli
 
 {write_files}
 {runcmd}

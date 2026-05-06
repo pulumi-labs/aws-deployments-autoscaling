@@ -4,6 +4,7 @@
 Run periodically by systemd timer. The instance profile authorises the
 sts:GetWebIdentityToken call. The resulting JWT is exchanged with
 Pulumi Cloud's OAuth2 token endpoint for a short-lived access token.
+The agent reads the token via PULUMI_AGENT_TOKEN env var.
 """
 
 from __future__ import annotations
@@ -73,7 +74,7 @@ def main() -> int:
     tmp = ENV_PATH + ".tmp"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
-        f.write(f"PULUMI_ACCESS_TOKEN={token}\n")
+        f.write(f"PULUMI_AGENT_TOKEN={token}\n")
     os.replace(tmp, ENV_PATH)
     return 0
 

@@ -124,6 +124,12 @@ def build(*, log_group_arn: pulumi.Output[str]) -> Roles:
         }),
     )
 
+    aws.iam.RolePolicyAttachment(
+        "runner-role-ssm-core",
+        role=runner_role.name,
+        policy_arn="arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore",
+    )
+
     instance_profile = aws.iam.InstanceProfile(
         "runner-instance-profile",
         role=runner_role.name,

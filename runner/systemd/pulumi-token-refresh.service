@@ -7,4 +7,7 @@ Wants=network-online.target
 Type=oneshot
 EnvironmentFile=/etc/pulumi/agent.config
 ExecStart=/usr/local/bin/refresh-token.py
-ExecStartPost=/bin/systemctl reload-or-restart pulumi-agent.service
+# Trigger a non-blocking restart so the running agent picks up the fresh
+# token. --no-block avoids deadlocking against this unit's own
+# pulumi-agent dependency on first boot.
+ExecStartPost=/bin/systemctl --no-block try-restart pulumi-agent.service

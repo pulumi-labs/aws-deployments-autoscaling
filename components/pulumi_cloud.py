@@ -20,6 +20,15 @@ class PulumiCloud:
     pat_secret: pulumi.Output[str] | None  # AgentPool.token_value when pat mode requested
 
 
+def _extract_pool_id(resource_id: str) -> str:
+    """Workaround: pulumi-pulumiservice exposes the pool's UUID under output
+    key `agentPoolID` (capital D), but the SDK getter looks for `agentPoolId`,
+    so `pool.agent_pool_id` resolves to None. The resource's primary id is
+    `<org>/<name>/<uuid>` — last segment is the UUID we need.
+    """
+    return resource_id.split("/")[-1]
+
+
 def _aws_outbound_oidc_issuer_url() -> str:
     """Fetch the account-specific outbound OIDC issuer URL.
 
@@ -74,4 +83,7 @@ def build(
     )
 
     pat_secret = pool.token_value if runner_auth_mode == "pat" else None
-    return PulumiCloud(agent_pool_id=pool.agent_pool_id, pat_secret=pat_secret)
+    return PulumiCloud(
+        agent_pool_id=pool.id.apply(_extract_pool_id),
+        pat_secret=pat_secret,
+    )
