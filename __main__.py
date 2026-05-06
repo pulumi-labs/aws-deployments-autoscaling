@@ -1,10 +1,79 @@
-"""An AWS Python Pulumi program"""
+"""Pulumi entrypoint for aws-deployments-autoscaling."""
 
 import pulumi
-from pulumi_aws import s3
+import pulumi_aws as aws
 
-# Create an AWS resource (S3 Bucket)
-bucket = s3.Bucket('my-bucket')
+from components import autoscaler as autoscaler_component
+from components import iam, network, pulumi_cloud, runner_asg
+from components.config import load
 
-# Export the name of the bucket
-pulumi.export('bucket_name', bucket.id)
+
+def main() -> None:
+    cfg = load()
+    net = network.resolve(cfg.vpc_id, cfg.subnet_ids)
+    caller = aws.get_caller_identity_output()
+
+    log_group_arn = pulumi.Output.concat(
+        "arn:aws:logs:", pulumi.Output.from_input(cfg.aws_region),
+        ":", caller.account_id,
+        ":log-group:/aws/lambda/", pulumi.get_stack(), "-autoscaler",
+    )
+
+    roles = iam.build(log_group_arn=log_group_arn)
+
+    pc = pulumi_cloud.build(
+        org=cfg.pulumi_org,
+        agent_pool_name=cfg.agent_pool_name,
+        autoscaler_role_arn=roles.autoscaler_role.arn,
+        runner_role_arn=roles.runner_role.arn,
+        runner_auth_mode=cfg.runner_auth_mode,
+    )
+
+    pat_param_arn: pulumi.Output[str] | None = None
+    if cfg.runner_auth_mode == "pat" and pc.pat_secret is not None:
+        param = aws.ssm.Parameter(
+            "pulumi-pat",
+            name=pulumi.Output.concat("/", pulumi.get_stack(), "/pulumi-agent-pool-token"),
+            type="SecureString",
+            value=pc.pat_secret,
+        )
+        pat_param_arn = param.arn
+
+        aws.iam.RolePolicy(
+            "runner-role-ssm",
+            role=roles.runner_role.id,
+            policy=pulumi.Output.json_dumps({
+                "Version": "2012-10-17",
+                "Statement": [{
+                    "Effect": "Allow",
+                    "Action": ["ssm:GetParameter"],
+                    "Resource": param.arn,
+                }],
+            }),
+        )
+
+    asg = runner_asg.build(
+        vpc_id=net.vpc_id,
+        subnet_ids=net.subnet_ids,
+        instance_type=cfg.instance_type,
+        instance_profile_name=roles.runner_instance_profile.name,
+        asg_min_size=cfg.asg_min_size,
+        asg_max_size=cfg.asg_max_size,
+        pulumi_org=cfg.pulumi_org,
+        agent_pool_id=pc.agent_pool_id,
+        auth_mode=cfg.runner_auth_mode,
+        pat_ssm_parameter=pat_param_arn,
+        runner_agent_version=cfg.runner_agent_version,
+    )
+
+    auto = autoscaler_component.build(cfg=cfg, role=roles.autoscaler_role, asg_name=asg.asg_name)
+
+    pulumi.export("asgName", asg.asg_name)
+    pulumi.export("agentPoolName", cfg.agent_pool_name)
+    pulumi.export("autoscalerFunctionName", auto.function_name)
+    pulumi.export("logGroupName", auto.log_group_name)
+    pulumi.export("autoscalerRoleArn", roles.autoscaler_role.arn)
+    pulumi.export("runnerRoleArn", roles.runner_role.arn)
+
+
+main()

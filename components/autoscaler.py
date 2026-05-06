@@ -1,9 +1,8 @@
 """Package and deploy the autoscaler Lambda + first-start invocation.
 
-The Lambda runtime needs vendored dependencies (requests,
-aws-durable-execution-sdk-python). We use pulumi-command to install them
-into ./build/lambda before zipping. The autoscaler source is overlaid on
-top so its imports resolve from the same archive.
+Lambda runtime needs vendored dependencies (requests,
+aws-durable-execution-sdk-python). They are installed into ./build/lambda
+synchronously at program start, before Pulumi computes the archive hash.
 
 Watchdog / ensure_running entrypoint deferred to a follow-up; v1 ships
 with a single first-start invocation only.
@@ -11,14 +10,13 @@ with a single first-start invocation only.
 
 from __future__ import annotations
 
-import hashlib
-import os
+import shutil
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
 import pulumi
 import pulumi_aws as aws
-import pulumi_command as command
 
 from components.config import StackConfig
 
@@ -31,17 +29,22 @@ class Autoscaler:
 
 _PROJECT_ROOT = Path(__file__).parent.parent
 _BUILD_DIR = _PROJECT_ROOT / "build" / "lambda"
+_LAMBDA_DEPS = ["boto3", "requests", "aws-durable-execution-sdk-python"]
 
 
-def _source_hash() -> str:
-    h = hashlib.sha256()
-    src_dir = _PROJECT_ROOT / "autoscaler"
-    for path in sorted(src_dir.rglob("*.py")):
-        if "tests" in path.parts:
-            continue
-        h.update(path.relative_to(_PROJECT_ROOT).as_posix().encode())
-        h.update(path.read_bytes())
-    return h.hexdigest()
+def _build_package() -> None:
+    """Install Lambda deps + copy source into ./build/lambda. Synchronous."""
+    if _BUILD_DIR.exists():
+        shutil.rmtree(_BUILD_DIR)
+    _BUILD_DIR.mkdir(parents=True)
+    subprocess.run(
+        ["uv", "pip", "install", "--target", str(_BUILD_DIR), *_LAMBDA_DEPS],
+        check=True,
+        cwd=str(_PROJECT_ROOT),
+    )
+    src = _PROJECT_ROOT / "autoscaler"
+    dst = _BUILD_DIR / "autoscaler"
+    shutil.copytree(src, dst, ignore=shutil.ignore_patterns("tests", "__pycache__"))
 
 
 def build(
@@ -50,22 +53,12 @@ def build(
     role: aws.iam.Role,
     asg_name: pulumi.Output[str],
 ) -> Autoscaler:
+    _build_package()
+
     log_group = aws.cloudwatch.LogGroup(
         "autoscaler-logs",
         name=pulumi.Output.concat("/aws/lambda/", pulumi.get_stack(), "-autoscaler"),
         retention_in_days=cfg.log_retention_days,
-    )
-
-    builder = command.local.Command(
-        "autoscaler-build",
-        create=(
-            f"rm -rf {_BUILD_DIR} && mkdir -p {_BUILD_DIR} && "
-            f"uv pip install --target {_BUILD_DIR} "
-            f"boto3 requests aws-durable-execution-sdk-python && "
-            f"cp -r {_PROJECT_ROOT / 'autoscaler'} {_BUILD_DIR}/ && "
-            f"rm -rf {_BUILD_DIR}/autoscaler/tests"
-        ),
-        triggers=[_source_hash()],
     )
 
     code = pulumi.AssetArchive({".": pulumi.FileArchive(str(_BUILD_DIR))})
@@ -76,7 +69,7 @@ def build(
         handler="autoscaler.handler.lambda_handler",
         role=role.arn,
         code=code,
-        timeout=900,  # 15 min per-invocation cap; durable wait suspends without compute
+        timeout=900,
         memory_size=512,
         environment=aws.lambda_.FunctionEnvironmentArgs(variables={
             "PULUMI_ORG": cfg.pulumi_org,
@@ -89,7 +82,7 @@ def build(
             "ASG_MAX_SIZE": str(cfg.asg_max_size),
             "PULUMI_STACK": pulumi.get_stack(),
         }),
-        opts=pulumi.ResourceOptions(depends_on=[log_group, builder]),
+        opts=pulumi.ResourceOptions(depends_on=[log_group]),
     )
 
     aws.lambda_.Invocation(
