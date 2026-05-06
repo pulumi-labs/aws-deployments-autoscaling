@@ -1,0 +1,10 @@
+name: aws-deployments-autoscaling
+description: A stack autoscaling CMWR instances running on AWS.
+runtime:
+  name: python
+  options:
+    toolchain: uv
+config:
+  pulumi:tags:
+    value:
+      pulumi:template: aws-python
