@@ -97,6 +97,7 @@ def build(
     agent_pool_id: pulumi.Output[str],
     pat_ssm_parameter: pulumi.Output[str],
     runner_agent_version: str,
+    root_volume_size_gb: int,
 ) -> RunnerAsg:
     ami = aws.ec2.get_ami_output(
         owners=["amazon"],
@@ -133,12 +134,12 @@ def build(
         vpc_security_group_ids=[sg.id],
         user_data=user_data_b64,
         # AL2023 default root is 8 GiB. Pulumi deployment containers + cached
-        # provider plugins blow past that quickly. 50 GiB is comfy for typical
-        # deployments; bump if you see ENOSPC again.
+        # provider plugins blow past that quickly. Configurable via
+        # runnerRootVolumeSizeGb; default 50 GiB.
         block_device_mappings=[aws.ec2.LaunchTemplateBlockDeviceMappingArgs(
             device_name="/dev/xvda",
             ebs=aws.ec2.LaunchTemplateBlockDeviceMappingEbsArgs(
-                volume_size=50,
+                volume_size=root_volume_size_gb,
                 volume_type="gp3",
                 delete_on_termination="true",
                 encrypted="true",

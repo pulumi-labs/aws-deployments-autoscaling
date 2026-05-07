@@ -18,6 +18,7 @@ class StackConfig:
     vpc_id: str | None
     subnet_ids: list[str] | None
     runner_agent_version: str
+    runner_root_volume_size_gb: int
     log_retention_days: int
     aws_region: str
     enable_dashboard: bool
@@ -38,6 +39,7 @@ def load() -> StackConfig:
         vpc_id=cfg.get("vpcId"),
         subnet_ids=cfg.get_object("subnetIds"),
         runner_agent_version=cfg.get("runnerAgentVersion") or "latest",
+        runner_root_volume_size_gb=cfg.get_int("runnerRootVolumeSizeGb") or 50,
         log_retention_days=cfg.get_int("logRetentionDays") or 14,
         aws_region=aws_cfg.require("region"),
         enable_dashboard=cfg.get_bool("enableDashboard") or False,

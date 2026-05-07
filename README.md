@@ -143,6 +143,7 @@ All config keys are optional with sane defaults. Override via `pulumi config set
 | `vpcId` | (default VPC) | existing VPC id |
 | `subnetIds` | (default VPC subnets) | existing subnets |
 | `runnerAgentVersion` | `latest` | Pulumi customer-managed-workflow-agent version (`2.1.1` recommended; v2.2+ adds Insights polling that may 404 on unenabled orgs) |
+| `runnerRootVolumeSizeGb` | `50` | EC2 runner root EBS volume size (gp3) |
 | `logRetentionDays` | `14` | CloudWatch retention |
 | `enableDashboard` | `false` | create CloudWatch dashboard combining custom + ASG metrics |
 

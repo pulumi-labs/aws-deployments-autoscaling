@@ -59,6 +59,7 @@ def main() -> None:
         agent_pool_id=pc.agent_pool_id,
         pat_ssm_parameter=pat_param.arn,
         runner_agent_version=cfg.runner_agent_version,
+        root_volume_size_gb=cfg.runner_root_volume_size_gb,
     )
 
     auto = autoscaler_component.build(cfg=cfg, role=roles.autoscaler_role, asg_name=asg.asg_name)
