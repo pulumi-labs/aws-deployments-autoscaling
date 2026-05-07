@@ -1,7 +1,7 @@
 [Unit]
 Description=Pulumi Customer-Managed Workflow Agent
-After=network-online.target docker.service pulumi-token-refresh.service
-Wants=network-online.target pulumi-token-refresh.service
+After=network-online.target docker.service
+Wants=network-online.target
 Requires=docker.service
 
 [Service]

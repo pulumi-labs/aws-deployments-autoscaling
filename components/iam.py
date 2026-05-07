@@ -1,9 +1,12 @@
 """IAM roles for the autoscaler Lambda and EC2 runners.
 
-Both roles are granted `sts:GetWebIdentityToken` so they can mint outbound
-OIDC JWTs (audience = Pulumi org URN) for exchange with Pulumi Cloud.
-The trust policy is the standard service principal trust — the outbound
-OIDC feature does not require a special role-trust principal.
+Autoscaler Lambda role: granted `sts:GetWebIdentityToken` so it can mint
+outbound OIDC JWTs (audience = Pulumi org URN) and exchange them with
+Pulumi Cloud for short-lived access tokens.
+
+Runner role: bound to the EC2 instance profile. Granted `ssm:GetParameter`
+on the agent-pool PAT parameter only. The PAT is the auto-generated
+runner token from the Pulumi agent pool (long-lived).
 """
 
 from __future__ import annotations
@@ -107,21 +110,6 @@ def build(*, log_group_arn: pulumi.Output[str]) -> Roles:
                 actions=["sts:AssumeRole"],
             ),
         ]).json,
-    )
-
-    aws.iam.RolePolicy(
-        "runner-role-inline",
-        role=runner_role.id,
-        policy=pulumi.Output.json_dumps({
-            "Version": "2012-10-17",
-            "Statement": [
-                {
-                    "Effect": "Allow",
-                    "Action": ["sts:GetWebIdentityToken"],
-                    "Resource": "*",
-                },
-            ],
-        }),
     )
 
     aws.iam.RolePolicyAttachment(
