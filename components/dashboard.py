@@ -23,7 +23,6 @@ def _build_body(*, region: str, stack: str, org: str, pool: str, asg_name: str) 
         _autoscaler_metric("QueueNotStarted", stack, org, pool),
         _autoscaler_metric("QueueAccepted", stack, org, pool),
         _autoscaler_metric("QueueRunning", stack, org, pool),
-        _autoscaler_metric("QueueTotal", stack, org, pool),
     ]
     capacity_metrics = [
         _autoscaler_metric("DesiredCount", stack, org, pool),
