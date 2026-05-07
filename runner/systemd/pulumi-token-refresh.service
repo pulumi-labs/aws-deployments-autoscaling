@@ -1,0 +1,9 @@
+[Unit]
+Description=Refresh AWS STS web identity JWT for Pulumi agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/pulumi/agent.config
+ExecStart=/usr/local/bin/refresh-token.py

@@ -142,6 +142,7 @@ All config keys are optional with sane defaults. Override via `pulumi config set
 | `instanceType` | `t3.medium` | EC2 instance type |
 | `vpcId` | (default VPC) | existing VPC id |
 | `subnetIds` | (default VPC subnets) | existing subnets |
+| `runnerAuthMode` | `pat` | `pat` (long-lived agent pool token in SSM) or `oidc` (AWS STS web identity JWT, agent rotates Pulumi token automatically) |
 | `runnerAgentVersion` | `latest` | Pulumi customer-managed-workflow-agent version (`2.1.1` recommended; v2.2+ adds Insights polling that may 404 on unenabled orgs) |
 | `runnerRootVolumeSizeGb` | `50` | EC2 runner root EBS volume size (gp3) |
 | `logRetentionDays` | `14` | CloudWatch retention |

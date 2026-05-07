@@ -26,27 +26,30 @@ def main() -> None:
         org=cfg.pulumi_org,
         agent_pool_name=cfg.agent_pool_name,
         autoscaler_role_arn=roles.autoscaler_role.arn,
+        runner_role_arn=roles.runner_role.arn if cfg.runner_auth_mode == "oidc" else None,
     )
 
-    pat_param = aws.ssm.Parameter(
-        "pulumi-pat",
-        name=pulumi.Output.concat("/", pulumi.get_stack(), "/pulumi-agent-pool-token"),
-        type="SecureString",
-        value=pc.pat_secret,
-    )
-
-    aws.iam.RolePolicy(
-        "runner-role-ssm",
-        role=roles.runner_role.id,
-        policy=pulumi.Output.json_dumps({
-            "Version": "2012-10-17",
-            "Statement": [{
-                "Effect": "Allow",
-                "Action": ["ssm:GetParameter"],
-                "Resource": pat_param.arn,
-            }],
-        }),
-    )
+    pat_param_arn: pulumi.Output[str] | None = None
+    if cfg.runner_auth_mode == "pat":
+        pat_param = aws.ssm.Parameter(
+            "pulumi-pat",
+            name=pulumi.Output.concat("/", pulumi.get_stack(), "/pulumi-agent-pool-token"),
+            type="SecureString",
+            value=pc.pat_secret,
+        )
+        pat_param_arn = pat_param.arn
+        aws.iam.RolePolicy(
+            "runner-role-ssm",
+            role=roles.runner_role.id,
+            policy=pulumi.Output.json_dumps({
+                "Version": "2012-10-17",
+                "Statement": [{
+                    "Effect": "Allow",
+                    "Action": ["ssm:GetParameter"],
+                    "Resource": pat_param.arn,
+                }],
+            }),
+        )
 
     asg = runner_asg.build(
         vpc_id=net.vpc_id,
@@ -57,7 +60,8 @@ def main() -> None:
         asg_max_size=cfg.asg_max_size,
         pulumi_org=cfg.pulumi_org,
         agent_pool_id=pc.agent_pool_id,
-        pat_ssm_parameter=pat_param.arn,
+        pat_ssm_parameter=pat_param_arn,
+        auth_mode=cfg.runner_auth_mode,
         runner_agent_version=cfg.runner_agent_version,
         root_volume_size_gb=cfg.runner_root_volume_size_gb,
     )

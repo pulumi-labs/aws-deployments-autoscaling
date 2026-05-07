@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh AWS STS web identity JWT every 30 minutes
+
+[Timer]
+OnBootSec=15s
+OnUnitActiveSec=30min
+Unit=pulumi-token-refresh.service
+
+[Install]
+WantedBy=timers.target

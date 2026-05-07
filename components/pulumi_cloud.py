@@ -52,23 +52,32 @@ def build(
     org: str,
     agent_pool_name: str,
     autoscaler_role_arn: pulumi.Output[str],
+    runner_role_arn: pulumi.Output[str] | None = None,
 ) -> PulumiCloud:
+    policies = [
+        ps.AuthPolicyDefinitionArgs(
+            decision=ps.AuthPolicyDecision.ALLOW,
+            token_type=ps.AuthPolicyTokenType.ORGANIZATION,
+            authorized_permissions=[ps.AuthPolicyPermissionLevel.STANDARD],
+            rules={"sub": autoscaler_role_arn},
+        ),
+    ]
+    if runner_role_arn is not None:
+        policies.append(ps.AuthPolicyDefinitionArgs(
+            decision=ps.AuthPolicyDecision.ALLOW,
+            token_type=ps.AuthPolicyTokenType.ORGANIZATION,
+            authorized_permissions=[ps.AuthPolicyPermissionLevel.STANDARD],
+            rules={"sub": runner_role_arn},
+        ))
+
     ps.OidcIssuer(
         f"{org}-aws-sts",
         organization=org,
         name="aws-sts",
         url=_aws_outbound_oidc_issuer_url(),
-        policies=[
-            ps.AuthPolicyDefinitionArgs(
-                decision=ps.AuthPolicyDecision.ALLOW,
-                token_type=ps.AuthPolicyTokenType.ORGANIZATION,
-                authorized_permissions=[ps.AuthPolicyPermissionLevel.STANDARD],
-                rules={"sub": autoscaler_role_arn},
-            ),
-        ],
-        # Pulumi auto-fetches thumbprints on initial register; subsequent updates
-        # must keep at least one. Letting the provider manage thumbprints means
-        # we ignore them in our state.
+        policies=policies,
+        # Pulumi auto-fetches thumbprints on initial register; subsequent
+        # updates must keep at least one. Ignore in our state.
         opts=pulumi.ResourceOptions(ignore_changes=["thumbprints"]),
     )
 

@@ -3,3 +3,4 @@ config:
   aws-deployments-autoscaling:pollIntervalSeconds: "60"
   aws-deployments-autoscaling:runnerAgentVersion: 2.1.1
   aws-deployments-autoscaling:enableDashboard: "true"
+  aws-deployments-autoscaling:runnerAuthMode: oidc

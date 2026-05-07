@@ -118,6 +118,21 @@ def build(*, log_group_arn: pulumi.Output[str]) -> Roles:
         policy_arn="arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore",
     )
 
+    # Allow runners to mint AWS STS web identity JWTs (used in oidc mode).
+    # Harmless when in pat mode — keeps IAM stable across mode switches.
+    aws.iam.RolePolicy(
+        "runner-role-web-identity",
+        role=runner_role.id,
+        policy=pulumi.Output.json_dumps({
+            "Version": "2012-10-17",
+            "Statement": [{
+                "Effect": "Allow",
+                "Action": ["sts:GetWebIdentityToken"],
+                "Resource": "*",
+            }],
+        }),
+    )
+
     instance_profile = aws.iam.InstanceProfile(
         "runner-instance-profile",
         role=runner_role.name,
