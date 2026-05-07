@@ -7,7 +7,7 @@ based on the deployment queue depth reported by the Pulumi Cloud REST API.
 
 - **Scale to zero.** When the queue is fully drained for `cooldownSeconds`, the ASG drops to `warmFloor` (default 0). No idle EC2 spend.
 - **Short-lived credentials for the autoscaler.** The Lambda authenticates to Pulumi Cloud via AWS STS `GetWebIdentityToken` outbound web identity federation. No long-lived Pulumi PAT in the autoscaler runtime.
-- **Long-lived runner PAT in SSM SecureString.** Runners pull the agent pool token from SSM at boot; only the runner instance role has `ssm:GetParameter` on that one parameter ARN.
+- **Short-lived runner credentials via OIDC.** Runners mint AWS STS web identity JWTs to a local file; the agent exchanges them with Pulumi Cloud for short-lived RUNNER tokens, rotating on expiry. Auditable per-exchange in Pulumi audit log. (Toggle to long-lived PAT-in-SSM via `runnerAuthMode=pat`.)
 - **Durable Lambda poll loop.** `wait()` between polls suspends the function with no compute charge — cheap to poll continuously.
 - **Optional CloudWatch dashboard.** `enableDashboard=true` creates a single dashboard combining queue depth, capacity decisions, ASG lifecycle, and idle timer.
 
@@ -142,7 +142,7 @@ All config keys are optional with sane defaults. Override via `pulumi config set
 | `instanceType` | `t3.medium` | EC2 instance type |
 | `vpcId` | (default VPC) | existing VPC id |
 | `subnetIds` | (default VPC subnets) | existing subnets |
-| `runnerAuthMode` | `pat` | `pat` (long-lived agent pool token in SSM) or `oidc` (AWS STS web identity JWT, agent rotates Pulumi token automatically) |
+| `runnerAuthMode` | `oidc` | `oidc` (AWS STS web identity JWT, agent rotates Pulumi token automatically — recommended) or `pat` (long-lived agent pool token in SSM) |
 | `runnerAgentVersion` | `latest` | Pulumi customer-managed-workflow-agent version (`2.1.1` recommended; v2.2+ adds Insights polling that may 404 on unenabled orgs) |
 | `runnerRootVolumeSizeGb` | `50` | EC2 runner root EBS volume size (gp3) |
 | `logRetentionDays` | `14` | CloudWatch retention |

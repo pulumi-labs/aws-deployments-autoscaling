@@ -33,7 +33,7 @@ def load() -> StackConfig:
     cfg = pulumi.Config()
     aws_cfg = pulumi.Config("aws")
 
-    auth_mode = cfg.get("runnerAuthMode") or "pat"
+    auth_mode = cfg.get("runnerAuthMode") or "oidc"
     if auth_mode not in ("pat", "oidc"):
         raise ValueError(f"runnerAuthMode must be 'pat' or 'oidc', got {auth_mode!r}")
 
