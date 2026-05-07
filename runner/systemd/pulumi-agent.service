@@ -7,7 +7,10 @@ Requires=docker.service
 [Service]
 Type=simple
 EnvironmentFile=/etc/pulumi/agent.config
-EnvironmentFile=/etc/pulumi/agent.env
+# agent.env exists only in pat mode (PULUMI_AGENT_TOKEN). In oidc mode the
+# agent reads PULUMI_AGENT_OIDC_TOKEN_FILE from agent.config instead. Leading
+# `-` makes the file optional.
+EnvironmentFile=-/etc/pulumi/agent.env
 ExecStart=/usr/local/bin/customer-managed-workflow-agent run
 Restart=on-failure
 RestartSec=10
