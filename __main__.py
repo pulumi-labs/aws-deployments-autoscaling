@@ -4,6 +4,7 @@ import pulumi
 import pulumi_aws as aws
 
 from components import autoscaler as autoscaler_component
+from components import dashboard as dashboard_component
 from components import iam, network, pulumi_cloud, runner_asg
 from components.config import load
 
@@ -61,6 +62,20 @@ def main() -> None:
     )
 
     auto = autoscaler_component.build(cfg=cfg, role=roles.autoscaler_role, asg_name=asg.asg_name)
+
+    if cfg.enable_dashboard:
+        dash = dashboard_component.build(
+            stack=pulumi.get_stack(),
+            org=cfg.pulumi_org,
+            pool=cfg.agent_pool_name,
+            region=cfg.aws_region,
+            asg_name=asg.asg_name,
+        )
+        pulumi.export("dashboardName", dash.dashboard_name)
+        pulumi.export("dashboardUrl", pulumi.Output.concat(
+            "https://", cfg.aws_region, ".console.aws.amazon.com/cloudwatch/home?region=",
+            cfg.aws_region, "#dashboards:name=", dash.dashboard_name,
+        ))
 
     pulumi.export("asgName", asg.asg_name)
     pulumi.export("agentPoolName", cfg.agent_pool_name)

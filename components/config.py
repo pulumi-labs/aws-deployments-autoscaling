@@ -20,6 +20,7 @@ class StackConfig:
     runner_agent_version: str
     log_retention_days: int
     aws_region: str
+    enable_dashboard: bool
 
 
 def load() -> StackConfig:
@@ -39,4 +40,5 @@ def load() -> StackConfig:
         runner_agent_version=cfg.get("runnerAgentVersion") or "latest",
         log_retention_days=cfg.get_int("logRetentionDays") or 14,
         aws_region=aws_cfg.require("region"),
+        enable_dashboard=cfg.get_bool("enableDashboard") or False,
     )
