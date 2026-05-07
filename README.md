@@ -3,6 +3,14 @@
 Autoscale an AWS Auto Scaling Group of Pulumi Customer-Managed Workflow Runners
 based on the deployment queue depth reported by the Pulumi Cloud REST API.
 
+## Highlights
+
+- **Scale to zero.** When the queue is fully drained for `cooldownSeconds`, the ASG drops to `warmFloor` (default 0). No idle EC2 spend.
+- **Short-lived credentials for the autoscaler.** The Lambda authenticates to Pulumi Cloud via AWS STS `GetWebIdentityToken` outbound web identity federation. No long-lived Pulumi PAT in the autoscaler runtime.
+- **Long-lived runner PAT in SSM SecureString.** Runners pull the agent pool token from SSM at boot; only the runner instance role has `ssm:GetParameter` on that one parameter ARN.
+- **Durable Lambda poll loop.** `wait()` between polls suspends the function with no compute charge — cheap to poll continuously.
+- **Optional CloudWatch dashboard.** `enableDashboard=true` creates a single dashboard combining queue depth, capacity decisions, ASG lifecycle, and idle timer.
+
 ## What this stack provisions
 
 - An AWS Auto Scaling Group of EC2 runners (Amazon Linux 2023, cloud-init based)
@@ -184,6 +192,45 @@ pulumi up
 
 - Spec: `docs/superpowers/specs/2026-05-06-aws-deployments-autoscaling-design.md`
 - Plan: `docs/superpowers/plans/2026-05-06-aws-deployments-autoscaling.md`
+
+## Design notes and follow-ups
+
+### Runner token: SSM SecureString today, ESC tomorrow?
+
+The agent pool's runner PAT is stored in **SSM Parameter Store (SecureString)** and the runner reads it once at boot via `aws ssm get-parameter --with-decryption`. This is the simplest cloud-native pattern: the EC2 instance profile already has IAM, no extra credentials to bootstrap.
+
+A natural alternative is **Pulumi ESC** (Environments, Secrets, Configuration). ESC could hold the same secret with rotation, audit, and shared environments. The runner would access it via:
+
+```bash
+pulumi env open <env> --format shell --value PULUMI_AGENT_TOKEN
+```
+
+The catch is access to ESC itself: `pulumi env open` needs a Pulumi access token, which is exactly what we're trying to fetch. There are two ways out:
+
+1. **OIDC into ESC.** Configure ESC with the same AWS-as-OIDC issuer the Lambda already uses. The runner instance role then mints an STS web identity JWT, exchanges it for a Pulumi token via `/api/oauth/token`, and uses that to open the ESC env. This eliminates the SSM SecureString entirely — same OIDC pattern end-to-end — at the cost of more boot-time logic and a second OIDC trust binding for the runner role.
+2. **ESC referencing the SSM value.** ESC environment definition pulls from `aws.secrets.SsmParameter` or similar. This adds an indirection without removing SSM from the picture.
+
+For v1, **SSM SecureString is the better choice**: one read at boot, IAM-scoped, no extra Pulumi auth dance on the runner. Migration to OIDC-into-ESC is straightforward later: add a small wrapper that mints the Pulumi token via STS+exchange (we already do this in the Lambda), then `pulumi env open`. Reuse `autoscaler/oidc.py` and `autoscaler/pulumi_api.py` as the runtime.
+
+### CMWR install: cloud-init now, golden AMI later
+
+The runner currently installs the Customer-Managed Workflow Agent + Docker via cloud-init on every fresh launch. This is great for fast iteration on agent versions and configuration but is **not optimal for production**:
+
+- Each launch pulls ~125 MiB of agent tarball plus Docker package set from the public internet.
+- Behind a NAT gateway this is per-instance NAT data-transfer cost, every scale-up.
+- Boot time before the agent is ready to claim a job is ~60-90s, dominated by `dnf install docker` and the agent download.
+
+For mid-to-long term, **bake a golden AMI** with:
+
+- Amazon Linux 2023 base
+- Docker installed and enabled
+- `customer-managed-workflow-agent` binary at a known path
+- All systemd units pre-installed
+- Docker pre-pulled deployment-executor images
+
+The launch template references the golden AMI; cloud-init shrinks to writing `/etc/pulumi/agent.config` + fetching the SSM token + `systemctl enable --now pulumi-agent`. Boot to ready drops to ~15-30s, NAT data transfer ~near zero.
+
+Recommended tooling: [packer-pulumi-image-builder](https://github.com/pulumi/packer) or `aws.imagebuilder.*` resources in Pulumi to keep the AMI build in IaC.
 
 ## Known v1 limitations
 
