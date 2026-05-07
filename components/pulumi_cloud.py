@@ -54,6 +54,14 @@ def build(
     autoscaler_role_arn: pulumi.Output[str],
     runner_role_arn: pulumi.Output[str] | None = None,
 ) -> PulumiCloud:
+    pool = ps.AgentPool(
+        agent_pool_name,
+        organization_name=org,
+        name=agent_pool_name,
+        description="Managed by aws-deployments-autoscaling",
+    )
+    pool_id = pool.id.apply(_extract_pool_id)
+
     policies = [
         ps.AuthPolicyDefinitionArgs(
             decision=ps.AuthPolicyDecision.ALLOW,
@@ -63,10 +71,13 @@ def build(
         ),
     ]
     if runner_role_arn is not None:
+        # Agent exchanges its OIDC JWT for a RUNNER-scoped Pulumi token bound
+        # to the specific agent pool. Policy must authorise the runner role
+        # as `sub` and the pool ID as `runnerID`.
         policies.append(ps.AuthPolicyDefinitionArgs(
             decision=ps.AuthPolicyDecision.ALLOW,
-            token_type=ps.AuthPolicyTokenType.ORGANIZATION,
-            authorized_permissions=[ps.AuthPolicyPermissionLevel.STANDARD],
+            token_type=ps.AuthPolicyTokenType.RUNNER,
+            runner_id=pool_id,
             rules={"sub": runner_role_arn},
         ))
 
@@ -81,13 +92,4 @@ def build(
         opts=pulumi.ResourceOptions(ignore_changes=["thumbprints"]),
     )
 
-    pool = ps.AgentPool(
-        agent_pool_name,
-        organization_name=org,
-        name=agent_pool_name,
-        description="Managed by aws-deployments-autoscaling",
-    )
-    return PulumiCloud(
-        agent_pool_id=pool.id.apply(_extract_pool_id),
-        pat_secret=pool.token_value,
-    )
+    return PulumiCloud(agent_pool_id=pool_id, pat_secret=pool.token_value)
